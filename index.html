@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Eclipse Particle Sandbox</title>
+<style>
+  :root {
+    --ink: #0a0a0a;
+    --paper: #efece3;
+    --void: #050505;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--void);
+    color: var(--paper);
+    overflow: hidden;
+  }
+
+  body {
+    font-family: "Cascadia Mono", "Segoe UI Mono", Consolas, "Liberation Mono", monospace;
+  }
+
+  ::selection {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: crosshair;
+    background: var(--void);
+  }
+
+  #panel {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+    width: min(276px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    overflow: auto;
+    padding: 12px 12px 10px;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    box-shadow: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink) var(--paper);
+    touch-action: pan-y;
+  }
+
+  #panel::-webkit-scrollbar { width: 8px; }
+  #panel::-webkit-scrollbar-track { background: var(--paper); }
+  #panel::-webkit-scrollbar-thumb { background: var(--ink); }
+
+  h1 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.35;
+    text-transform: uppercase;
+  }
+
+  #status {
+    margin: 8px 0 0;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+
+  header {
+    margin: 0 0 12px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--ink);
+  }
+
+  .field { margin: 0 0 11px; }
+
+  .field-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0 0 6px;
+  }
+
+  label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+  }
+
+  output {
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 16px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    accent-color: var(--ink);
+  }
+
+  input[type="range"]:focus { outline: none; }
+
+  input[type="range"]:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 1px;
+    background: var(--ink);
+    border: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
+    background: var(--ink);
+    border: 1px solid var(--ink);
+    border-radius: 0;
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 1px;
+    background: var(--ink);
+    border: none;
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    background: var(--ink);
+    border: 1px solid var(--ink);
+    border-radius: 0;
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  button {
+    margin: 0;
+    min-height: 32px;
+    padding: 7px 4px;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    cursor: pointer;
+  }
+
+  button:hover,
+  button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  button:focus { outline: none; }
+
+  button:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  #hint {
+    margin: 10px 0 0;
+    font-size: 10px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    line-height: 1.45;
+    text-transform: uppercase;
+  }
+
+  @media (max-width: 720px) {
+    h1 { font-size: 12px; }
+    #panel { padding: 10px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" width="800" height="600" aria-label="Eclipse particle simulation"></canvas>
+<aside id="panel" aria-label="Simulation controls">
+  <header>
+    <h1>Eclipse Particle Sandbox</h1>
+    <p id="status">Running · Attract</p>
+  </header>
+  <div class="field">
+    <div class="field-head">
+      <label for="gravity">Core Gravity</label>
+      <output id="gravityOut" for="gravity">1.15</output>
+    </div>
+    <input id="gravity" type="range" min="0.25" max="3" step="0.01" value="1.15">
+  </div>
+  <div class="field">
+    <div class="field-head">
+      <label for="noise">Orbital Noise</label>
+      <output id="noiseOut" for="noise">0.65</output>
+    </div>
+    <input id="noise" type="range" min="0" max="2" step="0.01" value="0.65">
+  </div>
+  <div class="field">
+    <div class="field-head">
+      <label for="corona">Corona Radius</label>
+      <output id="coronaOut" for="corona">110</output>
+    </div>
+    <input id="corona" type="range" min="40" max="220" step="1" value="110">
+  </div>
+  <div class="field">
+    <div class="field-head">
+      <label for="count">Particle Count</label>
+      <output id="countOut" for="count">3500</output>
+    </div>
+    <input id="count" type="range" min="1000" max="6000" step="100" value="3500">
+  </div>
+  <div class="actions">
+    <button id="mode" type="button" aria-pressed="false">Attract</button>
+    <button id="pause" type="button" aria-pressed="false">Pause</button>
+    <button id="reset" type="button">Reset</button>
+  </div>
+  <p id="hint">Shift repels. Space pauses.</p>
+</aside>
+<script>
+(function () {
+  const MAX = 6000;
+  const BUCKETS = 10;
+  const GRID = 46;
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+  const trails = document.createElement("canvas");
+  const tctx = trails.getContext("2d", { alpha: false });
+  const gravityInput = document.getElementById("gravity");
+  const noiseInput = document.getElementById("noise");
+  const coronaInput = document.getElementById("corona");
+  const countInput = document.getElementById("count");
+  const gravityOut = document.getElementById("gravityOut");
+  const noiseOut = document.getElementById("noiseOut");
+  const coronaOut = document.getElementById("coronaOut");
+  const countOut = document.getElementById("countOut");
+  const statusEl = document.getElementById("status");
+  const modeBtn = document.getElementById("mode");
+  const pauseBtn = document.getElementById("pause");
+  const resetBtn = document.getElementById("reset");
+
+  const px = new Float32Array(MAX);
+  const py = new Float32Array(MAX);
+  const vx = new Float32Array(MAX);
+  const vy = new Float32Array(MAX);
+  const fade = new Float32Array(MAX);
+  const heatB = new Uint8Array(MAX);
+  const orbitDir = new Int8Array(MAX);
+  const field = new Float32Array(GRID * GRID);
+  const flowX = new Float32Array(GRID * GRID);
+  const flowY = new Float32Array(GRID * GRID);
+  const bucket = [];
+  const fading = [];
+  for (let i = 0; i < BUCKETS; i++) bucket.push([]);
+
+  const pointer = {
+    x: 0,
+    y: 0,
+    px: 0,
+    py: 0,
+    vx: 0,
+    vy: 0,
+    inside: false,
+    touch: false,
+    seen: false
+  };
+
+  let cssW = 800;
+  let cssH = 600;
+  let dpr = 1;
+  let cx = 400;
+  let cy = 300;
+  let count = 3500;
+  let gravity = 1.15;
+  let noiseAmp = 0.65;
+  let coronaSlider = 110;
+  let coronaR = 110;
+  let coreR = 62;
+  let outerR = 360;
+  let outerLimit = 390;
+  let G = 1840;
+  let influenceR = 168;
+  let modeRepel = false;
+  let shiftHeld = false;
+  let contact = false;
+  let paused = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let simTime = 0;
+  let lastStamp = 0;
+  let fpsStamp = 0;
+  let fpsFrames = 0;
+  let fps = 60;
+  let seeded = false;
+
+  function hash2(ix, iy) {
+    let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  }
+
+  function noise2(x, y) {
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const fx = x - x0;
+    const fy = y - y0;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash2(x0, y0);
+    const b = hash2(x0 + 1, y0);
+    const c = hash2(x0, y0 + 1);
+    const d = hash2(x0 + 1, y0 + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+
+  function sampleFlow(x, y, src) {
+    const u = Math.max(0, Math.min(GRID - 1.001, (x / cssW) * (GRID - 1)));
+    const v = Math.max(0, Math.min(GRID - 1.001, (y / cssH) * (GRID - 1)));
+    const x0 = u | 0;
+    const y0 = v | 0;
+    const x1 = x0 + 1;
+    const y1 = y0 + 1;
+    const tx = u - x0;
+    const ty = v - y0;
+    const i00 = y0 * GRID + x0;
+    const i10 = y0 * GRID + x1;
+    const i01 = y1 * GRID + x0;
+    const i11 = y1 * GRID + x1;
+    const f0 = src[i00] + (src[i10] - src[i00]) * tx;
+    const f1 = src[i01] + (src[i11] - src[i01]) * tx;
+    return f0 + (f1 - f0) * ty;
+  }
+
+  function updateFlow(time) {
+    const drift = time * 0.018;
+    for (let y = 0; y < GRID; y++) {
+      const row = y * GRID;
+      const ny = y * 0.19 - drift * 0.63;
+      for (let x = 0; x < GRID; x++) {
+        field[row + x] = noise2(x * 0.19 + drift, ny);
+      }
+    }
+    for (let y = 0; y < GRID; y++) {
+      const ym = y > 0 ? y - 1 : 0;
+      const yp = y + 1 < GRID ? y + 1 : y;
+      for (let x = 0; x < GRID; x++) {
+        const xm = x > 0 ? x - 1 : 0;
+        const xp = x + 1 < GRID ? x + 1 : x;
+        const dNdy = field[yp * GRID + x] - field[ym * GRID + x];
+        const dNdx = field[y * GRID + xp] - field[y * GRID + xm];
+        const i = y * GRID + x;
+        flowX[i] = dNdy;
+        flowY[i] = -dNdx;
+      }
+    }
+  }
+
+  function applyMetrics() {
+    const short = Math.min(cssW, cssH);
+    const maxC = Math.max(40, Math.round(short * 0.34));
+    coronaInput.max = String(maxC);
+    if (coronaSlider > maxC) {
+      coronaSlider = maxC;
+      coronaInput.value = String(maxC);
+    }
+    coronaR = coronaSlider;
+    coreR = Math.max(16, coronaR * 0.56);
+    outerR = Math.max(coreR + 48, Math.min(Math.max(cssW, cssH) * 0.44, Math.hypot(cssW, cssH) * 0.47));
+    outerLimit = outerR * 1.08;
+    G = gravity * 1600;
+    influenceR = Math.max(120, Math.min(230, short * 0.24));
+    coronaOut.textContent = String(Math.round(coronaR));
+  }
+
+  function seed(i) {
+    orbitDir[i] = Math.random() < 0.74 ? 1 : -1;
+    const angle = Math.random() * Math.PI * 2;
+    const inner = Math.min(outerR * 0.97, coreR + 26);
+    const span = Math.max(8, outerR - inner);
+    const r = inner + Math.random() * span;
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    px[i] = cx + c * r;
+    py[i] = cy + s * r;
+    const spd = Math.sqrt(G / r) * (0.84 + Math.random() * 0.26);
+    vx[i] = -s * spd * orbitDir[i];
+    vy[i] = c * spd * orbitDir[i];
+    fade[i] = 1;
+    heatB[i] = 0;
+  }
+
+  function respawn(i, angle) {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const wobble = (Math.random() - 0.5) * 0.04;
+    const a = angle + wobble;
+    const rc = Math.cos(a);
+    const rs = Math.sin(a);
+    px[i] = cx + rc * outerR;
+    py[i] = cy + rs * outerR;
+    const spd = Math.sqrt(G / outerR) * (0.9 + Math.random() * 0.14);
+    vx[i] = -rs * spd * orbitDir[i];
+    vy[i] = rc * spd * orbitDir[i];
+    fade[i] = 0;
+    c; s;
+  }
+
+  function seedAll() {
+    applyMetrics();
+    for (let i = 0; i < count; i++) seed(i);
+    seeded = true;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#050505";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  function ensureSize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth | 0;
+    const h = canvas.clientHeight | 0;
+    if (w < 2 || h < 2) return;
+    const bw = Math.round(w * dpr);
+    const bh = Math.round(h * dpr);
+    const changed = canvas.width !== bw || canvas.height !== bh;
+    cssW = w;
+    cssH = h;
+    cx = w * 0.5;
+    cy = h * 0.5;
+    if (changed) {
+      canvas.width = bw;
+      canvas.height = bh;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#050505";
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    applyMetrics();
+    if (!seeded) seedAll();
+  }
+
+  function step(dt) {
+    updateFlow(simTime);
+    const reach2 = influenceR * influenceR;
+    const influencing = pointer.inside && (!pointer.touch || contact);
+    const repel = modeRepel || shiftHeld;
+    const sign = repel ? -1 : 1;
+    const nScale = noiseAmp * 0.085;
+    const pvx = pointer.vx;
+    const pvy = pointer.vy;
+    const pv = Math.hypot(pvx, pvy);
+
+    for (let i = 0; i < count; i++) {
+      let x = px[i];
+      let y = py[i];
+      const dx = x - cx;
+      const dy = y - cy;
+      const r2 = dx * dx + dy * dy;
+      const r = Math.sqrt(r2);
+
+      if (r < coreR || r > outerLimit) {
+        const angle = r > 0.001 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
+        respawn(i, angle);
+        continue;
+      }
+
+      const invR = 1 / r;
+      const aMag = G / (r2 + 160);
+      let ax = -dx * invR * aMag;
+      let ay = -dy * invR * aMag;
+      ax += sampleFlow(x, y, flowX) * nScale;
+      ay += sampleFlow(x, y, flowY) * nScale;
+
+      if (influencing) {
+        const pdx = pointer.x - x;
+        const pdy = pointer.y - y;
+        const pd2 = pdx * pdx + pdy * pdy;
+        if (pd2 < reach2 && pd2 > 1) {
+          const pd = Math.sqrt(pd2);
+          const fall = 1 - pd / influenceR;
+          const mag = fall * fall * 1.55;
+          const invP = 1 / pd;
+          ax += sign * pdx * invP * mag;
+          ay += sign * pdy * invP * mag;
+          ax += -pdy * invP * mag * 0.9;
+          ay += pdx * invP * mag * 0.9;
+          if (pv > 0.2) {
+            const wake = mag * Math.min(1.7, pv * 0.2);
+            const invV = 1 / pv;
+            ax += sign * pvx * invV * wake;
+            ay += sign * pvy * invV * wake;
+          }
+        }
+      }
+
+      const alen = Math.hypot(ax, ay);
+      if (alen > 4.2) {
+        const clamp = 4.2 / alen;
+        ax *= clamp;
+        ay *= clamp;
+      }
+
+      let nvx = vx[i] + ax * dt;
+      let nvy = vy[i] + ay * dt;
+      const sp = Math.hypot(nvx, nvy);
+      const cap = Math.sqrt(G / r) * 2.55 + 1.4;
+      if (sp > cap) {
+        const s = cap / sp;
+        nvx *= s;
+        nvy *= s;
+      }
+
+      x += nvx * dt;
+      y += nvy * dt;
+      px[i] = x;
+      py[i] = y;
+      vx[i] = nvx;
+      vy[i] = nvy;
+
+      const nr = Math.hypot(x - cx, y - cy);
+      const band = Math.abs(nr - coronaR * 1.02);
+      const prox = Math.max(0, 1 - band / (coronaR * 0.9));
+      const heat = prox * Math.min(1, sp / 5.6);
+      heatB[i] = Math.min(BUCKETS - 1, (heat * (BUCKETS - 1) + 0.0001) | 0);
+      const grown = fade[i] + dt * 0.055;
+      fade[i] = grown > 1 ? 1 : grown;
+    }
+
+    pointer.vx *= 0.8;
+    pointer.vy *= 0.8;
+  }
+
+  function drawCorona(time) {
+    ctx.globalCompositeOperation = "lighter";
+    const reach = coronaR * 2.4;
+    const glow = ctx.createRadialGradient(cx, cy, coreR * 0.96, cx, cy, reach);
+    glow.addColorStop(0, "rgba(255, 250, 240, 0.72)");
+    glow.addColorStop(0.1, "rgba(255, 232, 196, 0.34)");
+    glow.addColorStop(0.28, "rgba(255, 190, 110, 0.12)");
+    glow.addColorStop(0.55, "rgba(150, 196, 255, 0.045)");
+    glow.addColorStop(1, "rgba(5, 5, 5, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, reach, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineCap = "round";
+    const rays = 88;
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const n = noise2(ca * 1.7 + time * 0.05, sa * 1.7);
+      const n2 = noise2(ca * 3.3 + 8.4, sa * 3.3 - time * 0.037);
+      const len = coronaR * (0.16 + n * 1.22 + n2 * 0.42);
+      const inner = coreR + 1;
+      const bend = (n2 - 0.5) * coronaR * 0.42;
+      const x1 = cx + ca * inner;
+      const y1 = cy + sa * inner;
+      const x2 = cx + ca * (inner + len);
+      const y2 = cy + sa * (inner + len);
+      const mx = cx + ca * (inner + len * 0.55) - sa * bend;
+      const my = cy + sa * (inner + len * 0.55) + ca * bend;
+      const gr = 214 + (n * 32) | 0;
+      const gb = 146 + (n2 * 48) | 0;
+      const ga = (0.035 + n * 0.11).toFixed(3);
+      ctx.strokeStyle = "rgba(255," + gr + "," + gb + "," + ga + ")";
+      ctx.lineWidth = 0.65 + n2 * 1.65;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(mx, my, x2, y2);
+      ctx.stroke();
+    }
+  }
+
+  function drawParticles() {
+    for (let b = 0; b < BUCKETS; b++) bucket[b].length = 0;
+    fading.length = 0;
+    for (let i = 0; i < count; i++) {
+      if (fade[i] >= 0.985) bucket[heatB[i]].push(i);
+      else fading.push(i);
+    }
+
+    ctx.globalCompositeOperation = "lighter";
+    for (let b = 0; b < BUCKETS; b++) {
+      const list = bucket[b];
+      const n = list.length;
+      if (!n) continue;
+      const t = b / (BUCKETS - 1);
+      const cr = (146 + t * 109) | 0;
+      const cg = (206 + t * 42) | 0;
+      const cb = (255 - t * 20) | 0;
+      const rad = 1.35 + t * 1.25;
+      const alpha = (0.42 + t * 0.5).toFixed(3);
+      ctx.fillStyle = "rgba(" + cr + "," + cg + "," + cb + "," + alpha + ")";
+      ctx.beginPath();
+      for (let k = 0; k < n; k++) {
+        const i = list[k];
+        ctx.moveTo(px[i] + rad, py[i]);
+        ctx.arc(px[i], py[i], rad, 0, 6.283185307179586);
+      }
+      ctx.fill();
+    }
+
+    for (let k = 0; k < fading.length; k++) {
+      const i = fading[k];
+      const t = heatB[i] / (BUCKETS - 1);
+      const cr = (146 + t * 109) | 0;
+      const cg = (206 + t * 42) | 0;
+      const cb = (255 - t * 20) | 0;
+      const rad = (1.35 + t * 1.25) * (0.65 + fade[i] * 0.35);
+      const alpha = (0.42 + t * 0.5) * fade[i];
+      ctx.fillStyle = "rgba(" + cr + "," + cg + "," + cb + "," + alpha.toFixed(3) + ")";
+      ctx.beginPath();
+      ctx.arc(px[i], py[i], rad, 0, 6.283185307179586);
+      ctx.fill();
+    }
+  }
+
+  function drawLimb() {
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "rgba(255, 244, 220, 0.55)";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR + 1.6, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = "#fff6dc";
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR + 1.15, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#e4b86a";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR + 2.7, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = "#000000";
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function draw() {
+    const fadeAlpha = paused ? 0 : 1 - Math.pow(0.9, 1);
+    ctx.globalCompositeOperation = "source-over";
+    if (!paused) {
+      ctx.fillStyle = "rgba(5, 5, 5, 0.1)";
+      ctx.fillRect(0, 0, cssW, cssH);
+    }
+    fadeAlpha;
+    drawCorona(simTime);
+    drawParticles();
+    drawLimb();
+  }
+
+  function modeLabel() {
+    return (modeRepel || shiftHeld) ? "Repel" : "Attract";
+  }
+
+  function paintStatus() {
+    const run = paused ? "Paused" : "Running";
+    statusEl.textContent = run + " · " + modeLabel() + " · " + fps + " FPS";
+  }
+
+  function syncReadouts() {
+    gravity = Number(gravityInput.value);
+    noiseAmp = Number(noiseInput.value);
+    coronaSlider = Number(coronaInput.value);
+    count = Number(countInput.value);
+    gravityOut.textContent = gravity.toFixed(2);
+    noiseOut.textContent = noiseAmp.toFixed(2);
+    countOut.textContent = String(count);
+    applyMetrics();
+    if (seeded && count > 0) {
+      for (let i = 0; i < count; i++) {
+        if (fade[i] === 0 && vx[i] === 0 && vy[i] === 0 && px[i] === 0 && py[i] === 0) seed(i);
+      }
+    }
+  }
+
+  function paintMode() {
+    const repel = modeRepel;
+    modeBtn.textContent = repel ? "Repel" : "Attract";
+    modeBtn.setAttribute("aria-pressed", repel ? "true" : "false");
+    paintStatus();
+  }
+
+  function paintPause() {
+    pauseBtn.textContent = paused ? "Resume" : "Pause";
+    pauseBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+    paintStatus();
+  }
+
+  function togglePause() {
+    paused = !paused;
+    paintPause();
+  }
+
+  gravityInput.addEventListener("input", syncReadouts);
+  noiseInput.addEventListener("input", syncReadouts);
+  coronaInput.addEventListener("input", syncReadouts);
+  countInput.addEventListener("input", function () {
+    const next = Number(countInput.value);
+    const prev = count;
+    syncReadouts();
+    if (seeded) {
+      for (let i = prev; i < next; i++) seed(i);
+    }
+  });
+
+  modeBtn.addEventListener("click", function () {
+    modeRepel = !modeRepel;
+    paintMode();
+  });
+
+  pauseBtn.addEventListener("click", togglePause);
+
+  resetBtn.addEventListener("click", function () {
+    seedAll();
+    simTime = 0;
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Shift") {
+      shiftHeld = true;
+      paintStatus();
+    }
+    if (e.code === "Space") {
+      const tag = e.target && e.target.tagName;
+      if (tag === "INPUT" || tag === "BUTTON" || tag === "LABEL") return;
+      e.preventDefault();
+      togglePause();
+    }
+  });
+
+  window.addEventListener("keyup", function (e) {
+    if (e.key === "Shift") {
+      shiftHeld = false;
+      paintStatus();
+    }
+  });
+
+  window.addEventListener("blur", function () {
+    shiftHeld = false;
+    contact = false;
+    paintStatus();
+  });
+
+  function pointerPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (!pointer.seen) {
+      pointer.seen = true;
+      pointer.px = x;
+      pointer.py = y;
+      pointer.vx = 0;
+      pointer.vy = 0;
+    } else {
+      pointer.px = pointer.x;
+      pointer.py = pointer.y;
+      pointer.vx = x - pointer.px;
+      pointer.vy = y - pointer.py;
+    }
+    pointer.x = x;
+    pointer.y = y;
+    pointer.touch = e.pointerType === "touch" || e.pointerType === "pen";
+  }
+
+  canvas.addEventListener("pointerdown", function (e) {
+    pointerPos(e);
+    if (pointer.touch) {
+      contact = true;
+      pointer.inside = true;
+      if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+    }
+  });
+
+  canvas.addEventListener("pointermove", function (e) {
+    pointerPos(e);
+    if (!pointer.touch || contact) pointer.inside = true;
+  });
+
+  canvas.addEventListener("pointerup", function (e) {
+    if (e.pointerType === "touch" || e.pointerType === "pen") {
+      contact = false;
+      pointer.inside = false;
+    }
+  });
+
+  canvas.addEventListener("pointercancel", function () {
+    contact = false;
+    pointer.inside = false;
+  });
+
+  canvas.addEventListener("pointerleave", function (e) {
+    if (e.pointerType !== "touch") pointer.inside = false;
+  });
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    ensureSize();
+    if (!lastStamp) lastStamp = now;
+    const dt = Math.min(2.2, (now - lastStamp) / 16.6667);
+    lastStamp = now;
+    if (!paused) {
+      simTime += dt * 0.016;
+      step(dt);
+    }
+    draw();
+    fpsFrames++;
+    if (!fpsStamp) fpsStamp = now;
+    if (now - fpsStamp >= 500) {
+      fps = Math.round((fpsFrames * 1000) / (now - fpsStamp));
+      fpsFrames = 0;
+      fpsStamp = now;
+      paintStatus();
+    }
+  }
+
+  syncReadouts();
+  paintMode();
+  paintPause();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
