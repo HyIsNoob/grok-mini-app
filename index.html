@@ -427,9 +427,7 @@
     heatB[i] = 0;
   }
 
-  function respawn(i, angle) {
-    const c = Math.cos(angle);
-    const s = Math.sin(angle);
+function respawn(i, angle) {
     const wobble = (Math.random() - 0.5) * 0.04;
     const a = angle + wobble;
     const rc = Math.cos(a);
@@ -440,26 +438,30 @@
     vx[i] = -rs * spd * orbitDir[i];
     vy[i] = rc * spd * orbitDir[i];
     fade[i] = 0;
-    c; s;
+  }
+
+  function clearTrails() {
+    tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    tctx.globalCompositeOperation = "source-over";
+    tctx.fillStyle = "#050505";
+    tctx.fillRect(0, 0, cssW, cssH);
   }
 
   function seedAll() {
     applyMetrics();
     for (let i = 0; i < count; i++) seed(i);
     seeded = true;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#050505";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    clearTrails();
   }
 
   function ensureSize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = canvas.clientWidth | 0;
     const h = canvas.clientHeight | 0;
     if (w < 2 || h < 2) return;
     const bw = Math.round(w * dpr);
     const bh = Math.round(h * dpr);
-    const changed = canvas.width !== bw || canvas.height !== bh;
+    const changed = canvas.width !== bw || canvas.height !== bh || trails.width !== bw || trails.height !== bh;
     cssW = w;
     cssH = h;
     cx = w * 0.5;
@@ -467,12 +469,12 @@
     if (changed) {
       canvas.width = bw;
       canvas.height = bh;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#050505";
-      ctx.fillRect(0, 0, w, h);
-    } else {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      trails.width = bw;
+      trails.height = bh;
+      clearTrails();
     }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     applyMetrics();
     if (!seeded) seedAll();
   }
@@ -611,7 +613,7 @@
     }
   }
 
-  function drawParticles() {
+  function drawParticles(g) {
     for (let b = 0; b < BUCKETS; b++) bucket[b].length = 0;
     fading.length = 0;
     for (let i = 0; i < count; i++) {
@@ -619,7 +621,7 @@
       else fading.push(i);
     }
 
-    ctx.globalCompositeOperation = "lighter";
+    g.globalCompositeOperation = "lighter";
     for (let b = 0; b < BUCKETS; b++) {
       const list = bucket[b];
       const n = list.length;
@@ -630,14 +632,14 @@
       const cb = (255 - t * 20) | 0;
       const rad = 1.35 + t * 1.25;
       const alpha = (0.42 + t * 0.5).toFixed(3);
-      ctx.fillStyle = "rgba(" + cr + "," + cg + "," + cb + "," + alpha + ")";
-      ctx.beginPath();
+      g.fillStyle = "rgba(" + cr + "," + cg + "," + cb + "," + alpha + ")";
+      g.beginPath();
       for (let k = 0; k < n; k++) {
         const i = list[k];
-        ctx.moveTo(px[i] + rad, py[i]);
-        ctx.arc(px[i], py[i], rad, 0, 6.283185307179586);
+        g.moveTo(px[i] + rad, py[i]);
+        g.arc(px[i], py[i], rad, 0, 6.283185307179586);
       }
-      ctx.fill();
+      g.fill();
     }
 
     for (let k = 0; k < fading.length; k++) {
@@ -648,10 +650,10 @@
       const cb = (255 - t * 20) | 0;
       const rad = (1.35 + t * 1.25) * (0.65 + fade[i] * 0.35);
       const alpha = (0.42 + t * 0.5) * fade[i];
-      ctx.fillStyle = "rgba(" + cr + "," + cg + "," + cb + "," + alpha.toFixed(3) + ")";
-      ctx.beginPath();
-      ctx.arc(px[i], py[i], rad, 0, 6.283185307179586);
-      ctx.fill();
+      g.fillStyle = "rgba(" + cr + "," + cg + "," + cb + "," + alpha.toFixed(3) + ")";
+      g.beginPath();
+      g.arc(px[i], py[i], rad, 0, 6.283185307179586);
+      g.fill();
     }
   }
 
@@ -681,16 +683,17 @@
     ctx.fill();
   }
 
-  function draw() {
-    const fadeAlpha = paused ? 0 : 1 - Math.pow(0.9, 1);
-    ctx.globalCompositeOperation = "source-over";
+  function draw(dt) {
     if (!paused) {
-      ctx.fillStyle = "rgba(5, 5, 5, 0.1)";
-      ctx.fillRect(0, 0, cssW, cssH);
+      const fadeA = 1 - Math.pow(0.905, dt);
+      tctx.globalCompositeOperation = "source-over";
+      tctx.fillStyle = "rgba(5, 5, 5, " + fadeA.toFixed(3) + ")";
+      tctx.fillRect(0, 0, cssW, cssH);
+      drawParticles(tctx);
     }
-    fadeAlpha;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.drawImage(trails, 0, 0, cssW, cssH);
     drawCorona(simTime);
-    drawParticles();
     drawLimb();
   }
 
@@ -712,11 +715,6 @@
     noiseOut.textContent = noiseAmp.toFixed(2);
     countOut.textContent = String(count);
     applyMetrics();
-    if (seeded && count > 0) {
-      for (let i = 0; i < count; i++) {
-        if (fade[i] === 0 && vx[i] === 0 && vy[i] === 0 && px[i] === 0 && py[i] === 0) seed(i);
-      }
-    }
   }
 
   function paintMode() {
@@ -793,16 +791,14 @@
     const y = e.clientY - rect.top;
     if (!pointer.seen) {
       pointer.seen = true;
-      pointer.px = x;
-      pointer.py = y;
       pointer.vx = 0;
       pointer.vy = 0;
     } else {
-      pointer.px = pointer.x;
-      pointer.py = pointer.y;
-      pointer.vx = x - pointer.px;
-      pointer.vy = y - pointer.py;
+      pointer.vx += x - pointer.x;
+      pointer.vy += y - pointer.y;
     }
+    pointer.px = pointer.x;
+    pointer.py = pointer.y;
     pointer.x = x;
     pointer.y = y;
     pointer.touch = e.pointerType === "touch" || e.pointerType === "pen";
@@ -848,7 +844,7 @@
       simTime += dt * 0.016;
       step(dt);
     }
-    draw();
+    draw(dt);
     fpsFrames++;
     if (!fpsStamp) fpsStamp = now;
     if (now - fpsStamp >= 500) {
